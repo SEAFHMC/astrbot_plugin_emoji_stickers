@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "stickers": [
+    {
+      "file": "example_happy.webp",
+      "emojis": ["😊", "🙂"]
+    },
+    {
+      "file": "example_crying.webp",
+      "emojis": ["😭"]
+    },
+    {
+      "file": "example_angry.webp",
+      "emojis": ["😠", "😡"]
+    }
+  ]
+}

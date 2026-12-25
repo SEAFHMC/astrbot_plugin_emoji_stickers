@@ -1,0 +1,12 @@
+{
+  "enabled": {
+    "type": "bool",
+    "description": "启用 emoji 表情选择。关闭后不注入提示词，也不处理标记。",
+    "default": true
+  },
+  "debug_logging": {
+    "type": "bool",
+    "description": "在日志中记录选中的 emoji、候选图片数量和跳过原因。",
+    "default": false
+  }
+}
