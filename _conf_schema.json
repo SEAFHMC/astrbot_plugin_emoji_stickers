@@ -8,5 +8,15 @@
     "type": "bool",
     "description": "在日志中记录选中的 emoji、候选图片数量和跳过原因。",
     "default": false
+  },
+  "send_probability": {
+    "type": "float",
+    "description": "模型已经选中表情后，实际发送贴纸的概率。填 0–1 的小数，例如 0.5 表示 50%，0 表示不发送，1 表示每次发送。",
+    "default": 1.0,
+    "slider": {
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    }
   }
 }

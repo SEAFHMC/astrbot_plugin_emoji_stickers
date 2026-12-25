@@ -11,6 +11,7 @@ import unittest
 import uuid
 from enum import Enum, auto
 from pathlib import Path
+from unittest.mock import patch
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 TEST_TMP_ROOT = PLUGIN_ROOT / ".test-tmp"
@@ -270,6 +271,56 @@ class MainHookTests(MainHookTestBase):
 
         self.assertEqual(result.chain[0].text, "你好")
         self.assertIsInstance(result.chain[1], stub_components.Image)
+
+    async def test_zero_send_probability_skips_image(self) -> None:
+        self.plugin = main.EmojiStickerPlugin(
+            self.context, {"send_probability": 0}
+        )
+        await self._request()
+        response = await self._respond("你好[[emoji_sticker:😊]]")
+        result = await self._decorate([stub_components.Plain("你好")])
+
+        self.assertEqual(response.completion_text, "你好")
+        self.assertEqual(len(result.chain), 1)
+        self.assertIsInstance(result.chain[0], stub_components.Plain)
+
+    async def test_send_probability_roll_can_skip(self) -> None:
+        self.plugin = main.EmojiStickerPlugin(
+            self.context, {"send_probability": 0.5}
+        )
+        await self._request()
+        await self._respond("你好[[emoji_sticker:😊]]")
+        with patch.object(main.random, "random", return_value=0.75):
+            result = await self._decorate([stub_components.Plain("你好")])
+
+        self.assertEqual(len(result.chain), 1)
+        self.assertIsInstance(result.chain[0], stub_components.Plain)
+
+    async def test_send_probability_roll_can_send(self) -> None:
+        self.plugin = main.EmojiStickerPlugin(
+            self.context, {"send_probability": 0.5}
+        )
+        await self._request()
+        await self._respond("你好[[emoji_sticker:😊]]")
+        with patch.object(main.random, "random", return_value=0.25):
+            result = await self._decorate([stub_components.Plain("你好")])
+
+        self.assertEqual(len(result.chain), 2)
+        self.assertIsInstance(result.chain[1], stub_components.Image)
+
+    def test_send_probability_is_clamped_and_invalid_uses_default(self) -> None:
+        cases = [
+            ({}, 1.0),
+            ({"send_probability": 0}, 0.0),
+            ({"send_probability": 0.25}, 0.25),
+            ({"send_probability": -1}, 0.0),
+            ({"send_probability": 2}, 1.0),
+            ({"send_probability": "bad"}, 1.0),
+            ({"send_probability": float("nan")}, 1.0),
+        ]
+        for config, expected in cases:
+            plugin = main.EmojiStickerPlugin(self.context, config)
+            self.assertAlmostEqual(plugin._send_probability(), expected)
 
     async def test_image_deleted_after_load_is_not_added(self) -> None:
         await self._request()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import random
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +91,32 @@ class EmojiStickerPlugin(Star):
 
     def _debug_enabled(self) -> bool:
         return self._config_bool("debug_logging", False)
+
+    def _config_float(self, key: str, default: float) -> float:
+        try:
+            value = self.config.get(key, default)
+        except Exception:
+            return default
+        if isinstance(value, bool):
+            return default
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return default
+        if not math.isfinite(number):
+            return default
+        return max(0.0, min(1.0, number))
+
+    def _send_probability(self) -> float:
+        return self._config_float("send_probability", 1.0)
+
+    def _should_send(self) -> bool:
+        probability = self._send_probability()
+        if probability <= 0.0:
+            return False
+        if probability >= 1.0:
+            return True
+        return random.random() < probability
 
     def _streaming_enabled(self, event: AstrMessageEvent) -> bool:
         try:
@@ -260,6 +288,16 @@ class EmojiStickerPlugin(Star):
                     logger.info(
                         "[emoji_stickers] emoji=%r 当前没有可用图片，跳过。",
                         selected,
+                    )
+                self._clear_selection(event)
+                return
+
+            if not self._should_send():
+                if self._debug_enabled():
+                    logger.info(
+                        "[emoji_stickers] 发送概率未命中，跳过图片：emoji=%r，概率=%.2f。",
+                        selected,
+                        self._send_probability(),
                     )
                 self._clear_selection(event)
                 return
