@@ -272,14 +272,15 @@ class MainHookTests(MainHookTestBase):
         self.assertEqual(result.chain[0].text, "你好")
         self.assertIsInstance(result.chain[1], stub_components.Image)
 
-    async def test_zero_send_probability_skips_image(self) -> None:
+    async def test_zero_send_probability_skips_prompt_and_image(self) -> None:
         self.plugin = main.EmojiStickerPlugin(
             self.context, {"send_probability": 0}
         )
-        await self._request()
+        request = await self._request()
         response = await self._respond("你好[[emoji_sticker:😊]]")
         result = await self._decorate([stub_components.Plain("你好")])
 
+        self.assertEqual(request.system_prompt, "base prompt")
         self.assertEqual(response.completion_text, "你好")
         self.assertEqual(len(result.chain), 1)
         self.assertIsInstance(result.chain[0], stub_components.Plain)
@@ -288,11 +289,12 @@ class MainHookTests(MainHookTestBase):
         self.plugin = main.EmojiStickerPlugin(
             self.context, {"send_probability": 0.5}
         )
-        await self._request()
-        await self._respond("你好[[emoji_sticker:😊]]")
         with patch.object(main.random, "random", return_value=0.75):
-            result = await self._decorate([stub_components.Plain("你好")])
+            request = await self._request()
+        await self._respond("你好[[emoji_sticker:😊]]")
+        result = await self._decorate([stub_components.Plain("你好")])
 
+        self.assertEqual(request.system_prompt, "base prompt")
         self.assertEqual(len(result.chain), 1)
         self.assertIsInstance(result.chain[0], stub_components.Plain)
 
@@ -300,13 +302,45 @@ class MainHookTests(MainHookTestBase):
         self.plugin = main.EmojiStickerPlugin(
             self.context, {"send_probability": 0.5}
         )
-        await self._request()
-        await self._respond("你好[[emoji_sticker:😊]]")
         with patch.object(main.random, "random", return_value=0.25):
-            result = await self._decorate([stub_components.Plain("你好")])
+            request = await self._request()
+        self.assertIn(PROMPT_HEADER, request.system_prompt)
+        await self._respond("你好[[emoji_sticker:😊]]")
+        result = await self._decorate([stub_components.Plain("你好")])
 
         self.assertEqual(len(result.chain), 2)
         self.assertIsInstance(result.chain[1], stub_components.Image)
+
+    async def test_send_decision_is_rolled_once_per_event(self) -> None:
+        self.plugin = main.EmojiStickerPlugin(
+            self.context, {"send_probability": 0.5}
+        )
+        with patch.object(main.random, "random", return_value=0.25) as mocked:
+            first = await self._request()
+            second_request = _StubProviderRequest("base prompt")
+            await self.plugin.on_llm_request(self.event, second_request)
+        self.assertEqual(mocked.call_count, 1)
+        self.assertIn(PROMPT_HEADER, first.system_prompt)
+        self.assertIn(PROMPT_HEADER, second_request.system_prompt)
+
+        await self._respond("你好[[emoji_sticker:😊]]")
+        # 掷过之后即使随机数反转，也不重新判定
+        with patch.object(main.random, "random", return_value=0.99):
+            result = await self._decorate([stub_components.Plain("你好")])
+        self.assertEqual(len(result.chain), 2)
+        self.assertIsInstance(result.chain[1], stub_components.Image)
+
+    async def test_cached_miss_blocks_later_image(self) -> None:
+        self.plugin = main.EmojiStickerPlugin(
+            self.context, {"send_probability": 0.5}
+        )
+        with patch.object(main.random, "random", return_value=0.75):
+            await self._request()
+        await self._respond("你好[[emoji_sticker:😊]]")
+        with patch.object(main.random, "random", return_value=0.01):
+            result = await self._decorate([stub_components.Plain("你好")])
+        self.assertEqual(len(result.chain), 1)
+        self.assertIsInstance(result.chain[0], stub_components.Plain)
 
     def test_send_probability_is_clamped_and_invalid_uses_default(self) -> None:
         cases = [

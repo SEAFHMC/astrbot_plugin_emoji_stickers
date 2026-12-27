@@ -23,6 +23,7 @@ from .core import (
 
 PLUGIN_NAME = "astrbot_plugin_emoji_stickers"
 EXTRA_SELECTED = "_astrbot_emoji_stickers_selected"
+EXTRA_SEND_DECISION = "_astrbot_emoji_stickers_send_decision"
 _STREAMING_TYPE_NAMES = frozenset({"STREAMING_RESULT", "STREAMING_FINISH"})
 
 
@@ -163,6 +164,31 @@ class EmojiStickerPlugin(Star):
         self._set_selected(event, None)
 
     @staticmethod
+    def _get_send_decision(event: AstrMessageEvent) -> bool | None:
+        try:
+            value = event.get_extra(EXTRA_SEND_DECISION, None)
+        except TypeError:
+            try:
+                value = event.get_extra(EXTRA_SEND_DECISION)
+            except Exception:
+                return None
+        except Exception:
+            return None
+        return value if isinstance(value, bool) else None
+
+    def _decide_send_once(self, event: AstrMessageEvent) -> bool:
+        """掷一次发送判定并缓存在 event 上，同一条消息内不再重复掷。"""
+        stored = self._get_send_decision(event)
+        if stored is not None:
+            return stored
+        decision = self._should_send()
+        try:
+            event.set_extra(EXTRA_SEND_DECISION, decision)
+        except Exception:
+            pass
+        return decision
+
+    @staticmethod
     def _strip_leftover_markers(
         chain: Any,
     ) -> tuple[bool, list[str]]:
@@ -195,6 +221,13 @@ class EmojiStickerPlugin(Star):
                 return
             if self._streaming_enabled(event):
                 self._note_streaming_skip()
+                return
+
+            if not self._decide_send_once(event):
+                if self._debug_enabled():
+                    logger.info(
+                        "[emoji_stickers] 发送概率未命中，跳过提示词注入。"
+                    )
                 return
 
             suffix = catalog.build_prompt_suffix()
@@ -292,7 +325,11 @@ class EmojiStickerPlugin(Star):
                 self._clear_selection(event)
                 return
 
-            if not self._should_send():
+            decision = self._get_send_decision(event)
+            if decision is None:
+                # 未经过 on_llm_request（例如结果链自带残留标记）时退回即时判定
+                decision = self._should_send()
+            if not decision:
                 if self._debug_enabled():
                     logger.info(
                         "[emoji_stickers] 发送概率未命中，跳过图片：emoji=%r，概率=%.2f。",

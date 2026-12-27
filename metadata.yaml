@@ -1,6 +1,6 @@
 name: astrbot_plugin_emoji_stickers
 author: SEAFHMC
-version: "0.1.0"
+version: "0.2.0"
 desc: 让模型用隐藏 emoji 标记选择表情图片，并把对应图片并入同一条 AstrBot 回复。
 display_name: Emoji 表情选择
 short_desc: 用现成 emoji 标签驱动表情图片，不需要自建情绪分类。
