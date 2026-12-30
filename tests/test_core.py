@@ -341,7 +341,8 @@ class MarkerAndPromptTests(unittest.TestCase):
         self.assertTrue(suffix.startswith(PROMPT_HEADER))
         self.assertIn("[[emoji_sticker:😊]]", suffix)
         self.assertIn("😊 😭", suffix)
-        self.assertIn("不适合配图时可以不添加标记", suffix)
+        self.assertIn("每轮都要选一个", suffix)
+        self.assertNotIn("可以不添加标记", suffix)
 
     def test_prompt_suffix_is_none_for_unusable_catalog(self) -> None:
         catalog = StickerCatalog()
